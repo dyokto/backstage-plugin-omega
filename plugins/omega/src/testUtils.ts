@@ -43,5 +43,6 @@ export const webStatus: OmegaEntityStatus = {
     },
   ],
   unclassified: [],
+  revision: 'rev-1',
   readAt: '2026-12-14T00:00:00.000Z',
 };

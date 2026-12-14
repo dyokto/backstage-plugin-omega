@@ -35,12 +35,16 @@ function PolicyCard({ policy }: { policy: OmegaApplicablePolicy }) {
           <Text variant="body-small" as="div">
             <code>{policy.principal}</code>
           </Text>
-          <Text variant="body-small" as="div">
-            <code>{policy.action}</code>
-          </Text>
-          <Text variant="body-small" as="div">
-            <code>{policy.resource}</code>
-          </Text>
+          {policy.action && (
+            <Text variant="body-small" as="div">
+              <code>{policy.action}</code>
+            </Text>
+          )}
+          {policy.resource && (
+            <Text variant="body-small" as="div">
+              <code>{policy.resource}</code>
+            </Text>
+          )}
           {policy.conditional && (
             <Text variant="body-small" color="secondary">
               Has when / unless clauses: it applies only to requests that meet
@@ -89,8 +93,9 @@ function PolicyList({ status }: { status: OmegaEntityStatus }) {
       ))}
       {status.policies.length === 0 && (
         <Text variant="body-medium">
-          No Cedar policy names this principal, so omega denies every request
-          from it.
+          {status.spiffeId && status.unclassified.length === 0
+            ? 'No Cedar policy names this principal, so omega permits nothing for it.'
+            : 'No Cedar policy found that names this principal.'}
         </Text>
       )}
       {[...forbids, ...permits].map(policy => (
