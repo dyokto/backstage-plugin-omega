@@ -1,0 +1,35 @@
+{
+  "name": "root",
+  "private": true,
+  "engines": {
+    "node": "^24.15.0 || ^26.13.0"
+  },
+  "workspaces": [
+    "plugins/*"
+  ],
+  "scripts": {
+    "tsc": "tsc",
+    "build": "yarn tsc && backstage-cli repo build --all",
+    "clean": "backstage-cli repo clean",
+    "test": "backstage-cli repo test",
+    "lint": "backstage-cli repo lint",
+    "prettier:check": "prettier --check .",
+    "e2e": "scripts/e2e.sh"
+  },
+  "devDependencies": {
+    "@backstage/cli": "^0.36.8",
+    "@backstage/cli-defaults": "^0.1.8",
+    "@jest/environment-jsdom-abstract": "^30.5.0",
+    "@types/jest": "^30.0.0",
+    "jest": "^30.5.0",
+    "jsdom": "^27.1.0",
+    "prettier": "^2.3.2",
+    "typescript": "~5.9.0"
+  },
+  "packageManager": "yarn@4.19.0",
+  "resolutions": {
+    "@types/react": "^18",
+    "@types/react-dom": "^18"
+  },
+  "prettier": "@backstage/cli/config/prettier"
+}

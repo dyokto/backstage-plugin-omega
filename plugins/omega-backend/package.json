@@ -1,0 +1,50 @@
+{
+  "name": "@dyokto/backstage-plugin-omega-backend",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "publishConfig": {
+    "access": "public",
+    "main": "dist/index.cjs.js",
+    "types": "dist/index.d.ts"
+  },
+  "backstage": {
+    "role": "backend-plugin",
+    "pluginId": "omega"
+  },
+  "scripts": {
+    "start": "backstage-cli package start",
+    "build": "backstage-cli package build",
+    "lint": "backstage-cli package lint",
+    "test": "backstage-cli package test",
+    "clean": "backstage-cli package clean",
+    "prepack": "backstage-cli package prepack",
+    "postpack": "backstage-cli package postpack"
+  },
+  "dependencies": {
+    "@backstage/backend-plugin-api": "^1.12.0",
+    "@backstage/errors": "^1.4.0",
+    "@backstage/plugin-catalog-node": "^3.0.0",
+    "@cedar-policy/cedar-wasm": "^4.15.0",
+    "@dyokto/backstage-plugin-omega-common": "workspace:^",
+    "express": "^4.22.1",
+    "express-promise-router": "^4.1.0"
+  },
+  "devDependencies": {
+    "@backstage/backend-defaults": "^0.19.0",
+    "@backstage/backend-test-utils": "^1.12.0",
+    "@backstage/catalog-model": "^1.10.3",
+    "@backstage/cli": "^0.36.8",
+    "@types/express": "^4.17.25",
+    "@types/supertest": "^2.0.12",
+    "supertest": "^6.2.4"
+  },
+  "files": [
+    "dist",
+    "config.d.ts"
+  ],
+  "configSchema": "config.d.ts",
+  "description": "Backstage backend plugin that reads omega and serves the identity status and Cedar policies for a catalog entity"
+}
