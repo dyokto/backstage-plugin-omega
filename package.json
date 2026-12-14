@@ -24,7 +24,7 @@
     "jest": "^30.5.0",
     "jsdom": "^31.2.0",
     "prettier": "^2.3.2",
-    "typescript": "~5.9.0"
+    "typescript": "~7.0.2"
   },
   "packageManager": "yarn@4.19.0",
   "resolutions": {
