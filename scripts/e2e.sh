@@ -4,9 +4,9 @@
 # Builds omega at OMEGA_VERSION, starts it with mTLS and --require-auth, lets
 # a root admin create a small domain tree, a group and a stored policy, then
 # runs plugins/omega-backend/src/e2e.test.ts. That test starts a Backstage
-# backend whose omega identity is a --decision-recorder (not an admin), and
-# checks that the policies the plugin lists include the ones omega's own
-# AuthZEN evaluation names as reasons.
+# backend whose omega identity is a --decision-recorder (not an admin), which
+# reads omega's policy bundle, and checks that the policies the plugin lists
+# include the ones omega's own AuthZEN evaluation names as reasons.
 #
 # Needs Go, git, openssl, curl and yarn. OMEGA_BIN skips the build.
 set -euo pipefail
@@ -51,7 +51,7 @@ issue() {
 
 as_root() { curl -fsS --cacert "$PKI/ca.pem" --cert "$PKI/root.pem" --key "$PKI/root.key" "$@"; }
 
-rm -rf "$PKI" "$WORK/data"
+rm -rf "$PKI" "$WORK/data" "$WORK/policies"
 mkdir -p "$PKI" "$WORK/data" "$WORK/policies"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=e2e-ca" -days 1 \
 	-keyout "$PKI/ca.key" -out "$PKI/ca.pem" 2>/dev/null
@@ -81,7 +81,25 @@ permit (
   action,
   resource
 );
+
+// Reaches the web workload only through entities.json.
+permit (
+  principal in Team::"news",
+  action == Action::"review",
+  resource
+);
 CEDAR
+
+cat >"$WORK/policies/entities.json" <<'JSON'
+[
+  {
+    "uid": { "type": "Spiffe", "id": "spiffe://omega.local/media/news/web" },
+    "attrs": {},
+    "parents": [{ "type": "Team", "id": "news" }]
+  },
+  { "uid": { "type": "Team", "id": "news" }, "attrs": {}, "parents": [] }
+]
+JSON
 
 echo "[e2e] starting omega on :$PORT (mTLS, --require-auth)"
 "$OMEGA_BIN" server --http-addr "127.0.0.1:$PORT" --trust-domain omega.local \
