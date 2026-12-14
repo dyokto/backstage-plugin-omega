@@ -1,9 +1,3 @@
-/**
- * The longest SPIFFE ID accepted, in bytes (SPIFFE ID specification §2.3:
- * "URIs with a total length exceeding 2048 bytes SHOULD NOT be used").
- */
-const SPIFFE_ID_LENGTH_MAX = 2048;
-
 const SCHEME = 'spiffe://';
 // SPIFFE ID specification §2.1 (trust domain) and §2.2 (path segments).
 const TRUST_DOMAIN_PATTERN = /^[a-z0-9._-]+$/;
@@ -21,9 +15,6 @@ export type SpiffeId = {
  * not canonical: omega never places such an ID in a domain.
  */
 export function parseSpiffeId(raw: string): SpiffeId | undefined {
-  if (raw.length > SPIFFE_ID_LENGTH_MAX) {
-    return undefined;
-  }
   if (!raw.startsWith(SCHEME)) {
     return undefined;
   }
