@@ -65,12 +65,25 @@ export class OmegaClient {
     this.options = options;
   }
 
-  /** GETs `path` (with its query) relative to the base URL and parses JSON. */
-  async getJson<T>(path: string): Promise<T> {
+  /**
+   * Reads omega's policy bundle (`GET /v1/policy/bundle`). With a revision,
+   * sends it as `If-None-Match` and reports a 304 as not modified.
+   */
+  async getBundle(
+    revision?: string,
+  ): Promise<{ notModified: true } | { notModified: false; body: unknown }> {
+    const path = '/v1/policy/bundle';
     const url = new URL(path.replace(/^\//, ''), this.withTrailingSlash());
-    const body = await this.get(url, path);
+    const headers: Record<string, string> = { accept: 'application/json' };
+    if (revision) {
+      headers['if-none-match'] = JSON.stringify(revision);
+    }
+    const response = await this.get(url, path, headers);
+    if (response.status === 304) {
+      return { notModified: true };
+    }
     try {
-      return JSON.parse(body) as T;
+      return { notModified: false, body: JSON.parse(response.body) };
     } catch {
       throw new Error(`omega returned a body that is not JSON for GET ${path}`);
     }
@@ -94,19 +107,20 @@ export class OmegaClient {
     return { ca, cert, key };
   }
 
-  private async get(url: URL, path: string): Promise<string> {
+  private async get(
+    url: URL,
+    path: string,
+    headers: Record<string, string>,
+  ): Promise<{ status: number; body: string }> {
     const secure = url.protocol === 'https:';
     const tls = secure ? await this.tlsOptions() : {};
     const transport = secure ? https : http;
+    // One deadline for the whole exchange, not only for an idle socket.
+    const signal = AbortSignal.timeout(this.options.timeoutMs);
     return new Promise((resolve, reject) => {
       const request = transport.request(
         url,
-        {
-          ...tls,
-          method: 'GET',
-          headers: { accept: 'application/json' },
-          timeout: this.options.timeoutMs,
-        },
+        { ...tls, method: 'GET', headers, signal },
         response => {
           const chunks: Buffer[] = [];
           let size = 0;
@@ -125,27 +139,15 @@ export class OmegaClient {
           response.on('error', reject);
           response.on('end', () => {
             const body = Buffer.concat(chunks).toString('utf8');
-            if (response.statusCode !== 200) {
-              reject(
-                new OmegaResponseError(
-                  path,
-                  response.statusCode ?? 0,
-                  errorDetail(body),
-                ),
-              );
+            const status = response.statusCode ?? 0;
+            if (status !== 200 && status !== 304) {
+              reject(new OmegaResponseError(path, status, errorDetail(body)));
               return;
             }
-            resolve(body);
+            resolve({ status, body });
           });
         },
       );
-      request.on('timeout', () => {
-        request.destroy(
-          new Error(
-            `omega did not answer GET ${path} within ${this.options.timeoutMs} ms`,
-          ),
-        );
-      });
       request.on('error', reject);
       request.end();
     });

@@ -8,7 +8,15 @@ function component(name: string, annotations: Record<string, string>): Entity {
   return {
     apiVersion: 'backstage.io/v1alpha1',
     kind: 'Component',
-    metadata: { name, namespace: 'default', annotations },
+    metadata: {
+      name,
+      namespace: 'default',
+      annotations: {
+        'backstage.io/managed-by-origin-location':
+          'url:https://github.com/example/services/catalog-info.yaml',
+        ...annotations,
+      },
+    },
     spec: { type: 'service', owner: 'media-team', lifecycle: 'production' },
   };
 }
