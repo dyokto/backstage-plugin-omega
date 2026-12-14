@@ -21,9 +21,11 @@ browser --(Backstage auth)--> omega backend plugin --(mTLS, its own SVID)--> ome
                                    +-- catalog (read with the caller's credentials)
 ```
 
-The browser asks the backend plugin about an entity by its catalog ref. The backend reads the entity from the catalog with the caller's own credentials, so a person only sees omega data for entities the catalog shows them, and takes the SPIFFE ID from the entity's annotations, never from the request. It then reads omega's control-plane API (`GET /v1/domains`, `GET /v1/domains/{name}/groups`, `GET /v1/policies`, `GET /v1/policies/{id}`) with a client certificate configured on the server. omega credentials never reach the browser.
+The browser asks the backend plugin about an entity by its catalog ref. The backend reads the entity from the catalog with the caller's own credentials, checks the `omega.entity.status.read` permission for that entity, and takes the SPIFFE ID or domain from the entity's annotations, never from the request. It then reads omega's policy bundle (`GET /v1/policy/bundle`) with a client certificate configured on the server: the same policy sources, static `entities.json` and domain and group directory that omega's node agents decide from. omega credentials never reach the browser.
 
-A policy is listed when its principal scope covers the subject: `principal`, `principal == Spiffe::"<the ID>"`, `principal in` the ID, one of its domains or one of its groups, or `principal is Spiffe` (optionally `in` one of those). The backend parses each policy with [cedar-wasm](https://www.npmjs.com/package/@cedar-policy/cedar-wasm) and names it the way omega names it in AuthZEN `reasons` (`@id`, `<file stem>::policyN`, or `api/<id>::...` for a stored policy). A policy source that does not parse is listed as unclassified, with a warning that the list may be incomplete, rather than dropped.
+The bundle is read once and shared by every request for `cacheTtlMs` (5 s by default); after that the next request revalidates it with `If-None-Match`, so an unchanged bundle costs a `304`. Concurrent requests share one read, and each read has one deadline (`timeoutMs`, 10 s by default).
+
+A policy is listed when its principal scope covers the subject: `principal`, `principal == Spiffe::"<the ID>"`, `principal in` the ID or anything it is transitively in (its domain and the domains above it, its groups, and parents from `entities.json`), or `principal is Spiffe` (optionally `in` one of those). The backend parses each policy with [cedar-wasm](https://www.npmjs.com/package/@cedar-policy/cedar-wasm) and names it the way omega names it in AuthZEN `reasons` (`@id`, `<file stem>::policyN`, or `api/<id>::...` for a stored policy). A policy source that does not parse is listed as unclassified, with a warning that the list may be incomplete, rather than dropped.
 
 ## Annotations
 
@@ -58,24 +60,32 @@ The card (`entity-card:omega/identity`) and the tab (`entity-content:omega/polic
 # app-config.yaml
 omega:
   baseUrl: https://omega.example.com:8080
-  trustDomain: omega.example.com # omega server --trust-domain; default omega.local
   tls:
     caFile: /var/run/omega/ca.pem
     certFile: /var/run/omega/svid.pem # read on every request, so a rotated SVID is picked up
     keyFile: /var/run/omega/svid.key
-  exposePolicyText: false # default; true sends each applicable policy's Cedar text to the browser
+  exposePolicyText: false # default
+  allowedOriginLocations: # optional
+    - url:https://github.com/my-org/
 ```
 
-Under `--require-auth`, omega shows policy text only to a `--domain-root-admin` or a `--decision-recorder` ([omega docs/policies.md](https://github.com/dyokto/omega/blob/main/docs/policies.md)), so the backend's SPIFFE ID must be one of them. A decision recorder is the smaller grant: it cannot change domains, groups or policies, but it can read the policy bundle and record decisions through `POST /v1/audit/decisions`. Without `--require-auth` every read is open and no certificate is needed.
+omega serves the bundle only under `--require-auth`, and only to a SPIFFE ID listed with `--decision-recorder`, so the backend's certificate must carry one ([omega docs/local-pdp.md](https://github.com/dyokto/omega/blob/main/docs/local-pdp.md)). A decision recorder cannot change domains, groups or policies, but it can record decisions in omega's audit log through `POST /v1/audit/decisions`; treat the backend's key as you would a node agent's.
 
-Anyone who can see an annotated entity in Backstage sees its domain, its groups and which policies name it. Under `--require-auth`, omega itself shows group members and the policy list only to authenticated callers. Leave `exposePolicyText` off unless every Backstage user may read the policy text.
+### Who sees what
+
+The backend reads omega with more access than most Backstage users have, so it limits what it passes on:
+
+- **Permission.** Every request is checked against `omega.entity.status.read` (resource type `catalog-entity`, exported as `omegaEntityStatusReadPermission` from `@dyokto/backstage-plugin-omega-common`) with the caller's credentials. With Backstage's permission framework enabled, a policy can allow it for, say, the entity's owners only. Without a permission policy, everyone who can read the entity is allowed.
+- **Origin allowlist.** The annotations are only as trustworthy as whoever can write `catalog-info.yaml`. Anyone who can register a location could otherwise annotate an entity with someone else's SPIFFE ID and read its groups and policies. `allowedOriginLocations` honours the annotations only on entities whose `backstage.io/managed-by-origin-location` starts with one of the listed prefixes; other entities get `403`.
+- **Policy detail.** By default the browser gets each applicable policy's id, source, effect, principal scope and whether it has conditions. `exposePolicyText: true` adds the action and resource scopes, the Cedar text and the parser's messages for unparsable sources; omega itself shows those only to root admins and decision recorders, so turn it on only when every permitted reader may see them.
+- **Errors.** When omega cannot be read, the browser gets `could not read omega` (or `omega refused the backend's identity` for a `401` / `403`) and a log id; paths, hosts and omega's error text go to the backend log under that id.
 
 ## What it does not do
 
 - It does not evaluate requests. A listed policy may still not apply to a given request because of its action, resource or `when` / `unless` clauses; the tab says which policies have conditions.
-- Parents declared in omega's static `entities.json` are not read, so a policy that reaches the workload only through them is not listed.
 - It reads and writes nothing else in omega: no audit log, no SVID issuance state, no editing.
-- No legacy frontend system export, no permission framework integration, no caching. One card view costs one request per domain and one per policy source; the backend reads at most 1000 of each.
+- It does not verify the bundle signature (`--policy-bundle-signing-key`); it relies on the mTLS connection to omega.
+- No legacy frontend system export.
 
 ## Development
 
@@ -90,9 +100,9 @@ yarn test
 yarn build
 ```
 
-`scripts/e2e.sh` (needs Go, git, openssl and curl as well) builds omega v0.17.0, starts it with mTLS and `--require-auth`, creates domains, a group and a stored policy as a root admin, and runs [`plugins/omega-backend/src/e2e.test.ts`](plugins/omega-backend/src/e2e.test.ts). That test starts a Backstage backend with `startTestBackend` whose omega identity is a decision recorder, checks the placement and groups, checks that every policy omega's own AuthZEN evaluation names as a reason is in the plugin's list, and checks that a backend identity omega refuses gets a clear error. CI runs it on every pull request.
+`scripts/e2e.sh` (needs Go, git, openssl and curl as well) builds omega v0.17.0, starts it with mTLS and `--require-auth`, creates domains, a group and a stored policy as a root admin, and runs [`plugins/omega-backend/src/e2e.test.ts`](plugins/omega-backend/src/e2e.test.ts). That test starts a Backstage backend with `startTestBackend` whose omega identity is a decision recorder, checks the placement and groups, checks that every policy omega's own AuthZEN evaluation names as a reason is in the plugin's list (one of them reaches the workload only through `entities.json`), and checks that a backend identity omega refuses gets a clear error. CI runs it on every pull request.
 
-`yarn start` in `plugins/omega-backend` starts a backend with only this plugin and a fixed catalog (see `dev/`).
+`yarn start --config dev/app-config.yaml` in `plugins/omega-backend` starts a backend with only this plugin and a fixed catalog, pointed at an omega started the way `scripts/e2e.sh` starts it.
 
 ## Contributing and security
 
