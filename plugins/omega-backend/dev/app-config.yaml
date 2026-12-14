@@ -1,0 +1,7 @@
+# omega started as in its README: `bin/omega server --data-dir "$(mktemp -d)"`.
+backend:
+  baseUrl: http://localhost:7007
+  listen:
+    port: 7007
+omega:
+  baseUrl: http://127.0.0.1:8080
