@@ -41,7 +41,7 @@
     "@dyokto/backstage-plugin-omega-common": "workspace:^"
   },
   "peerDependencies": {
-    "react": "^18.0.0",
+    "react": "^19.3.1",
     "react-dom": "^18.0.0",
     "react-router-dom": "^7.18.7"
   },
@@ -51,8 +51,8 @@
     "@testing-library/dom": "^10.0.0",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.0.0",
-    "@types/react": "^18.0.0",
-    "react": "^18.0.0",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
     "react-dom": "^18.0.0",
     "react-router-dom": "^7.18.7"
   },
