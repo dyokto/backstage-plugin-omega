@@ -38,8 +38,8 @@
     "@backstage/catalog-model": "^1.10.3",
     "@backstage/cli": "^0.36.8",
     "@types/express": "^4.17.25",
-    "@types/supertest": "^2.0.12",
-    "supertest": "^6.2.4"
+    "@types/supertest": "^7.2.1",
+    "supertest": "^7.3.2"
   },
   "files": [
     "dist",
