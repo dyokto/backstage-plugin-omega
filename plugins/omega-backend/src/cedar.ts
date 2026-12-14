@@ -61,30 +61,62 @@ function blankComments(text: string): string {
 }
 
 /**
+ * Why a policy source could not be split. `reason` is one of a few fixed
+ * phrases; `detail` is the parser's message, which can quote policy text.
+ */
+export class PolicySourceError extends Error {
+  constructor(
+    readonly reason: 'does not parse' | 'holds a template' | 'cannot be named',
+    readonly detail: string,
+  ) {
+    super(detail ? `${reason}: ${detail}` : reason);
+    this.name = 'PolicySourceError';
+  }
+}
+
+function overlapsAny(
+  placed: { position: number; end: number }[],
+  position: number,
+  end: number,
+): boolean {
+  return placed.some(other => position < other.end && other.position < end);
+}
+
+/**
  * Returns the policies in `parts` in the order they appear in `text`.
  * cedar-wasm returns the parts of a policy set as verbatim slices of the
  * source, but sorted by its internal ids rather than by position; omega's
  * automatic ids (`policy0`, `policy1`, ...) follow the position.
+ *
+ * Longer parts are placed first, and a part is placed only where it does not
+ * overlap one already placed, so a policy whose text also occurs inside
+ * another (`permit (...);` inside `@id("x") permit (...);`) lands on its own.
  */
 function orderBySourcePosition(text: string, parts: string[]): string[] {
   const source = blankComments(text);
-  const searchFrom = new Map<string, number>();
-  const positioned = parts.map(part => {
-    const needle = blankComments(part);
-    const position = source.indexOf(needle, searchFrom.get(needle) ?? 0);
+  const placed: { part: string; position: number; end: number }[] = [];
+  const byLength = parts
+    .map(part => ({ part, needle: blankComments(part) }))
+    .sort((a, b) => b.needle.length - a.needle.length);
+  for (const { part, needle } of byLength) {
+    let position = source.indexOf(needle);
+    while (
+      position !== -1 &&
+      overlapsAny(placed, position, position + needle.length)
+    ) {
+      position = source.indexOf(needle, position + 1);
+    }
     if (position === -1) {
-      throw new Error('cannot locate a policy in its source text');
+      throw new PolicySourceError(
+        'cannot be named',
+        'a policy is not found in its source text',
+      );
     }
-    searchFrom.set(needle, position + needle.length);
-    return { part, position, end: position + needle.length };
-  });
-  positioned.sort((a, b) => a.position - b.position);
-  for (let index = 1; index < positioned.length; index++) {
-    if (positioned[index].position < positioned[index - 1].end) {
-      throw new Error('policies overlap in their source text');
-    }
+    placed.push({ part, position, end: position + needle.length });
   }
-  return positioned.map(entry => entry.part);
+  return placed
+    .sort((a, b) => a.position - b.position)
+    .map(entry => entry.part);
 }
 
 function firstError(errors: { message: string }[]): string {
@@ -97,8 +129,9 @@ function firstError(errors: { message: string }[]): string {
  * present, otherwise `<file stem>::policyN`; a stored policy prefixes every
  * id, `@id` included, with `api/<id>::`.
  *
- * Throws when the text does not parse or holds a template: omega would not
- * load it either, and a policy that cannot be classified must not be hidden.
+ * Throws a PolicySourceError when the text does not parse or holds a
+ * template: omega would not load it either, and a policy that cannot be
+ * classified must be reported, not hidden.
  */
 export function splitPolicySource(
   source: { id: string; kind: 'file' | 'api' },
@@ -106,10 +139,13 @@ export function splitPolicySource(
 ): NamedPolicy[] {
   const split = policySetTextToParts(text);
   if (split.type === 'failure') {
-    throw new Error(`does not parse: ${firstError(split.errors)}`);
+    throw new PolicySourceError('does not parse', firstError(split.errors));
   }
   if (split.policy_templates.length > 0) {
-    throw new Error('holds a template; omega does not load templates');
+    throw new PolicySourceError(
+      'holds a template',
+      'omega does not load templates',
+    );
   }
   const stem =
     source.kind === 'api'
@@ -118,7 +154,10 @@ export function splitPolicySource(
   return orderBySourcePosition(text, split.policies).map((part, index) => {
     const converted = policyToJson(part);
     if (converted.type === 'failure') {
-      throw new Error(`does not convert: ${firstError(converted.errors)}`);
+      throw new PolicySourceError(
+        'does not parse',
+        firstError(converted.errors),
+      );
     }
     const annotated = converted.json.annotations?.id;
     let id = `${stem}::policy${index}`;
@@ -136,8 +175,9 @@ function entityKey(uid: EntityUidJson): string {
 }
 
 /**
- * The principal a scope is matched against: an optional SPIFFE ID and the
- * entities it is `in` (its domain chain and its groups), as `Type::"id"` keys.
+ * The principal a scope is matched against: an optional SPIFFE ID and every
+ * entity it is transitively `in` (its domains, its groups, and any parents
+ * from omega's static entities), as `Type::"id"` keys.
  */
 export type PrincipalSubject = {
   spiffeId?: string;
