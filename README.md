@@ -3,6 +3,9 @@
 [![CI](https://github.com/dyokto/backstage-plugin-omega/actions/workflows/ci.yml/badge.svg)](https://github.com/dyokto/backstage-plugin-omega/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
+> [!NOTE]
+> Archived on 2026-12-17. Nobody was using it, and the work goes to [dyokto/visado](https://github.com/dyokto/visado) and [dyokto/demo](https://github.com/dyokto/demo) for now. The code still works against the omega version it was tested with. Open an issue on [dyokto/omega](https://github.com/dyokto/omega) if you need it back.
+
 Backstage plugins for [omega](https://github.com/dyokto/omega). For a catalog entity annotated with an omega SPIFFE ID or domain, they show where omega places the workload (its domain and the domains above it, and the groups it belongs to now) and the Cedar policies whose principal scope covers it.
 
 Status: **pre-alpha** (0.1.0, not published to npm). Tested against omega v0.17.0 and Backstage 1.57.
