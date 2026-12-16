@@ -2637,6 +2637,8 @@ __metadata:
     "@backstage/cli": "npm:^0.36.8"
     "@backstage/errors": "npm:^1.4.0"
     "@backstage/plugin-catalog-node": "npm:^3.0.0"
+    "@backstage/plugin-permission-common": "npm:^0.9.13"
+    "@backstage/types": "npm:^1.2.2"
     "@cedar-policy/cedar-wasm": "npm:^4.15.0"
     "@dyokto/backstage-plugin-omega-common": "workspace:^"
     "@types/express": "npm:^4.17.25"
@@ -2652,6 +2654,8 @@ __metadata:
   resolution: "@dyokto/backstage-plugin-omega-common@workspace:plugins/omega-common"
   dependencies:
     "@backstage/cli": "npm:^0.36.8"
+    "@backstage/plugin-catalog-common": "npm:^1.2.2"
+    "@backstage/plugin-permission-common": "npm:^0.9.13"
   languageName: unknown
   linkType: soft
 

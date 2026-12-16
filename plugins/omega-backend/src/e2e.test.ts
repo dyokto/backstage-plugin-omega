@@ -108,10 +108,11 @@ describeE2e('against a real omega server', () => {
       [
         'media-may-read',
         'media::policy1',
+        'media::policy3',
         'api/block-web-deploy::policy0',
       ].sort(),
     );
-    for (const action of ['read', 'page', 'deploy']) {
+    for (const action of ['read', 'page', 'review', 'deploy']) {
       const decision = await evaluate(web, action);
       expect(decision.reasons?.length).toBeGreaterThan(0);
       for (const reason of decision.reasons ?? []) {
@@ -155,7 +156,7 @@ describeE2e('against a real omega server', () => {
     );
     expect(response.status).toBe(503);
     expect(response.body.error.message).toMatch(
-      /omega answered 403 for GET \/v1\/policies\//,
+      /^omega refused the backend's identity \(403\); log id /,
     );
   });
 });

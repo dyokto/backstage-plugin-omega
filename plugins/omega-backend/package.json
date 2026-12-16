@@ -25,8 +25,10 @@
   },
   "dependencies": {
     "@backstage/backend-plugin-api": "^1.12.0",
+    "@backstage/catalog-model": "^1.10.3",
     "@backstage/errors": "^1.4.0",
     "@backstage/plugin-catalog-node": "^3.0.0",
+    "@backstage/plugin-permission-common": "^0.9.13",
     "@cedar-policy/cedar-wasm": "^4.15.0",
     "@dyokto/backstage-plugin-omega-common": "workspace:^",
     "express": "^4.22.1",
@@ -35,8 +37,8 @@
   "devDependencies": {
     "@backstage/backend-defaults": "^0.19.0",
     "@backstage/backend-test-utils": "^1.12.0",
-    "@backstage/catalog-model": "^1.10.3",
     "@backstage/cli": "^0.36.8",
+    "@backstage/types": "^1.2.2",
     "@types/express": "^4.17.25",
     "@types/supertest": "^7.2.1",
     "supertest": "^7.3.2"

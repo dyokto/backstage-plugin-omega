@@ -18,6 +18,12 @@ describe('parseSpiffeId', () => {
     });
   });
 
+  it('accepts a long ID, as go-spiffe does', () => {
+    expect(
+      parseSpiffeId(`spiffe://omega.local/${'a'.repeat(4096)}`),
+    ).toBeDefined();
+  });
+
   it.each([
     'https://omega.local/media',
     'SPIFFE://omega.local/media',
@@ -30,7 +36,6 @@ describe('parseSpiffeId', () => {
     'spiffe://omega.local:8080/media',
     'spiffe://user@omega.local/media',
     'spiffe:///media',
-    `spiffe://omega.local/${'a'.repeat(2048)}`,
   ])('rejects %s', raw => {
     expect(parseSpiffeId(raw)).toBeUndefined();
   });

@@ -60,6 +60,17 @@ describe('splitPolicySource', () => {
     ]);
   });
 
+  it('places a policy whose text also occurs inside an earlier one', () => {
+    const text = [
+      '@id("first") permit(principal, action, resource);',
+      'permit(principal, action, resource);',
+    ].join('\n');
+    expect(splitPolicySource(stored, text).map(policy => policy.id)).toEqual([
+      'api/block-web::first',
+      'api/block-web::policy1',
+    ]);
+  });
+
   it('refuses text that does not parse', () => {
     expect(() => splitPolicySource(file, 'permit(principal, action')).toThrow(
       /does not parse/,

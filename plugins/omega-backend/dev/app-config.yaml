@@ -1,7 +1,14 @@
-# omega started as in its README: `bin/omega server --data-dir "$(mktemp -d)"`.
+# The backend reads omega's policy bundle, which needs omega --require-auth
+# and this certificate listed with --decision-recorder. scripts/e2e.sh
+# creates such a PKI under .e2e/pki and starts omega that way; start omega
+# the same way and keep it running, then `yarn start --config dev/app-config.yaml`.
 backend:
   baseUrl: http://localhost:7007
   listen:
     port: 7007
 omega:
-  baseUrl: http://127.0.0.1:8080
+  baseUrl: https://127.0.0.1:28791
+  tls:
+    caFile: ../../.e2e/pki/ca.pem
+    certFile: ../../.e2e/pki/backstage.pem
+    keyFile: ../../.e2e/pki/backstage.key

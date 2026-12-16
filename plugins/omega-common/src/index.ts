@@ -4,6 +4,22 @@
  * @packageDocumentation
  */
 
+import { RESOURCE_TYPE_CATALOG_ENTITY } from '@backstage/plugin-catalog-common/alpha';
+import { createPermission } from '@backstage/plugin-permission-common';
+
+/**
+ * Permission to read what omega knows about a catalog entity. The backend
+ * checks it with the caller's credentials against the entity, so a
+ * permission policy can limit who sees omega data, per entity.
+ *
+ * @public
+ */
+export const omegaEntityStatusReadPermission = createPermission({
+  name: 'omega.entity.status.read',
+  attributes: { action: 'read' },
+  resourceType: RESOURCE_TYPE_CATALOG_ENTITY,
+});
+
 /**
  * Catalog annotation holding the workload's SPIFFE ID, for example
  * `spiffe://omega.local/media/news/web`.
@@ -66,10 +82,16 @@ export type OmegaApplicablePolicy = {
   effect: 'permit' | 'forbid';
   /** The principal scope that matched, in Cedar syntax. */
   principal: string;
-  /** The action scope, in Cedar syntax. */
-  action: string;
-  /** The resource scope, in Cedar syntax. */
-  resource: string;
+  /**
+   * The action scope, in Cedar syntax. Present only when the backend is
+   * configured to expose policy text: it names the actions the policy covers.
+   */
+  action?: string;
+  /**
+   * The resource scope, in Cedar syntax. Present only when the backend is
+   * configured to expose policy text: it can name resources.
+   */
+  resource?: string;
   /** True when the policy has `when` or `unless` clauses. */
   conditional: boolean;
   /** The policy text; present only when the backend is configured to show it. */
@@ -83,6 +105,10 @@ export type OmegaApplicablePolicy = {
  */
 export type OmegaUnclassifiedPolicy = {
   source: OmegaPolicySource;
+  /**
+   * Why: `does not parse`, `holds a template` or `cannot be named`. With
+   * policy text exposed, followed by the parser's message.
+   */
   error: string;
 };
 
@@ -108,7 +134,7 @@ export type OmegaEntityStatus = {
   spiffeId?: string;
   /** The annotated domain, if any. */
   annotatedDomain?: string;
-  /** The local trust domain the backend is configured with. */
+  /** omega's trust domain, as its policy bundle reports it. */
   trustDomain: string;
   placement: OmegaPlacement;
   /**
@@ -122,6 +148,8 @@ export type OmegaEntityStatus = {
   policies: OmegaApplicablePolicy[];
   /** Policy sources that could not be classified; the list above may be incomplete. */
   unclassified: OmegaUnclassifiedPolicy[];
-  /** RFC 3339 time the backend read omega. */
+  /** The omega policy bundle revision the answer was computed from. */
+  revision: string;
+  /** RFC 3339 time the backend last read the bundle from omega. */
   readAt: string;
 };

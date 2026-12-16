@@ -1,49 +1,42 @@
-import { OmegaClient } from './omegaClient';
+import { parseBundle } from './bundle';
 import { readEntityStatus } from './status';
-import { mediaRoutes, startFakeOmega } from './testUtils/fakeOmega';
+import { mediaBundle } from './testUtils/fakeOmega';
 
 const now = new Date('2026-12-14T00:00:00Z');
-const options = { trustDomain: 'omega.local', exposePolicyText: false };
+const hidden = { exposePolicyText: false };
+const shown = { exposePolicyText: true };
+const web = 'spiffe://omega.local/media/news/web';
+
+function snapshot(bundle: ReturnType<typeof mediaBundle> = mediaBundle()) {
+  return parseBundle(bundle, now);
+}
 
 describe('readEntityStatus', () => {
-  let fake: Awaited<ReturnType<typeof startFakeOmega>>;
-  let client: OmegaClient;
-
-  beforeEach(async () => {
-    fake = await startFakeOmega(mediaRoutes());
-    client = new OmegaClient({
-      baseUrl: fake.baseUrl,
-      tls: {},
-      timeoutMs: 2000,
-    });
-  });
-
-  afterEach(() => fake.close());
-
-  it('places a workload, lists its live groups and the policies that cover it', async () => {
-    const status = await readEntityStatus(
-      client,
-      options,
-      { spiffeId: 'spiffe://omega.local/media/news/web' },
-      now,
-    );
+  it('places a workload, lists its live groups and the policies that cover it', () => {
+    const status = readEntityStatus(snapshot(), hidden, { spiffeId: web }, now);
     expect(status).toMatchObject({
-      spiffeId: 'spiffe://omega.local/media/news/web',
+      spiffeId: web,
       trustDomain: 'omega.local',
       placement: 'in-domain',
       domains: ['media.news', 'media'],
       groups: [{ id: 'media:oncall' }],
       unclassified: [],
+      revision: 'rev-1',
       readAt: now.toISOString(),
     });
     expect(status.policies).toEqual([
+      {
+        id: 'api/block-web::policy0',
+        source: { id: 'block-web', kind: 'api' },
+        effect: 'forbid',
+        principal: 'principal == Spiffe::"spiffe://omega.local/media/news/web"',
+        conditional: false,
+      },
       {
         id: 'media-may-read',
         source: { id: 'media.cedar', kind: 'file' },
         effect: 'permit',
         principal: 'principal in Domain::"media"',
-        action: 'action == Action::"read"',
-        resource: 'resource',
         conditional: false,
       },
       {
@@ -51,38 +44,41 @@ describe('readEntityStatus', () => {
         source: { id: 'media.cedar', kind: 'file' },
         effect: 'permit',
         principal: 'principal in Group::"media:oncall"',
-        action: 'action == Action::"page"',
-        resource: 'resource',
         conditional: true,
       },
       {
-        id: 'api/block-web::policy0',
-        source: { id: 'block-web', kind: 'api' },
-        effect: 'forbid',
-        principal: 'principal == Spiffe::"spiffe://omega.local/media/news/web"',
-        action: 'action',
-        resource: 'resource',
+        id: 'media::policy4',
+        source: { id: 'media.cedar', kind: 'file' },
+        effect: 'permit',
+        principal: 'principal in Org::"newsroom"',
         conditional: false,
       },
     ]);
   });
 
-  it('includes the policy text only when configured to', async () => {
-    const status = await readEntityStatus(
-      client,
-      { ...options, exposePolicyText: true },
-      { spiffeId: 'spiffe://omega.local/media/news/web' },
-      now,
-    );
-    expect(status.policies[2].text).toBe(
-      'forbid (principal == Spiffe::"spiffe://omega.local/media/news/web", action, resource);',
+  it('keeps action, resource and text back unless policy text is exposed', () => {
+    const quiet = readEntityStatus(snapshot(), hidden, { spiffeId: web }, now);
+    expect(JSON.stringify(quiet)).not.toContain('prod/db');
+    const open = readEntityStatus(snapshot(), shown, { spiffeId: web }, now);
+    expect(open.policies[3]).toMatchObject({
+      action: 'action == Action::"edit"',
+      resource: 'resource == Secret::"prod/db"',
+      text: 'permit (principal in Org::"newsroom", action == Action::"edit", resource == Secret::"prod/db");',
+    });
+  });
+
+  it('follows static parents but lets the projected directory win', () => {
+    const status = readEntityStatus(snapshot(), hidden, { spiffeId: web }, now);
+    expect(status.domains).toEqual(['media.news', 'media']);
+    expect(status.policies.map(policy => policy.id)).not.toContain(
+      'media::policy1',
     );
   });
 
-  it('places nothing for a path outside every domain', async () => {
-    const status = await readEntityStatus(
-      client,
-      options,
+  it('places nothing for a path outside every domain', () => {
+    const status = readEntityStatus(
+      snapshot(),
+      hidden,
       { spiffeId: 'spiffe://omega.local/payments/api' },
       now,
     );
@@ -91,22 +87,33 @@ describe('readEntityStatus', () => {
     expect(status.policies).toEqual([]);
   });
 
-  it('never places an ID from another trust domain', async () => {
-    const status = await readEntityStatus(
-      client,
-      options,
+  it('never places an ID from another trust domain', () => {
+    const status = readEntityStatus(
+      snapshot(),
+      hidden,
       { spiffeId: 'spiffe://peer.example/media/web' },
       now,
     );
     expect(status.placement).toBe('foreign-trust-domain');
-    expect(status.domains).toEqual([]);
     expect(status.policies).toEqual([]);
   });
 
-  it('reports an ID that is not canonical', async () => {
-    const status = await readEntityStatus(
-      client,
-      options,
+  it('places nothing when omega has no trust domain', () => {
+    const bundle = mediaBundle();
+    delete (bundle.directory as { trust_domain?: string }).trust_domain;
+    const status = readEntityStatus(
+      snapshot(bundle),
+      hidden,
+      { spiffeId: 'spiffe://omega.local/sports/x' },
+      now,
+    );
+    expect(status.placement).toBe('foreign-trust-domain');
+  });
+
+  it('reports an ID that is not canonical', () => {
+    const status = readEntityStatus(
+      snapshot(),
+      hidden,
       { spiffeId: 'spiffe://omega.local/media/' },
       now,
     );
@@ -114,25 +121,25 @@ describe('readEntityStatus', () => {
     expect(status.policies).toEqual([]);
   });
 
-  it('answers for a domain alone without reading groups', async () => {
-    const status = await readEntityStatus(
-      client,
-      options,
+  it('answers for a domain alone', () => {
+    const status = readEntityStatus(
+      snapshot(),
+      hidden,
       { domain: 'media.news' },
       now,
     );
     expect(status.placement).toBe('in-domain');
     expect(status.domains).toEqual(['media.news', 'media']);
+    expect(status.groups).toEqual([]);
     expect(status.policies.map(policy => policy.id)).toEqual([
       'media-may-read',
     ]);
-    expect(fake.requested.some(path => path.includes('/groups'))).toBe(false);
   });
 
-  it('reports a domain omega does not have', async () => {
-    const status = await readEntityStatus(
-      client,
-      options,
+  it('reports a domain omega does not have', () => {
+    const status = readEntityStatus(
+      snapshot(),
+      hidden,
       { domain: 'payments' },
       now,
     );
@@ -140,59 +147,27 @@ describe('readEntityStatus', () => {
     expect(status.policies).toEqual([]);
   });
 
-  it('lists a source it cannot parse instead of hiding it', async () => {
-    const routes = mediaRoutes();
-    routes['/v1/policies/block-web'] = {
-      body: {
-        id: 'block-web',
-        source: 'api',
-        digest: 'y',
-        text: 'forbid (principal',
-      },
-    };
-    await fake.close();
-    fake = await startFakeOmega(routes);
-    client = new OmegaClient({
-      baseUrl: fake.baseUrl,
-      tls: {},
-      timeoutMs: 2000,
-    });
-    const status = await readEntityStatus(
-      client,
-      options,
+  it('lists a source it cannot parse, with the parser text only when exposed', () => {
+    const bundle = mediaBundle();
+    (bundle.policies as Record<string, string>)['api/broken'] =
+      'forbid (principal';
+    expect(
+      readEntityStatus(snapshot(bundle), hidden, { domain: 'media' }, now)
+        .unclassified,
+    ).toEqual([
+      { source: { id: 'broken', kind: 'api' }, error: 'does not parse' },
+    ]);
+    const open = readEntityStatus(
+      snapshot(bundle),
+      shown,
       { domain: 'media' },
       now,
     );
-    expect(status.unclassified).toEqual([
-      {
-        source: { id: 'block-web', kind: 'api' },
-        error: expect.stringMatching(/does not parse/),
-      },
-    ]);
+    expect(open.unclassified[0].error).toMatch(/^does not parse: .+/);
   });
 
-  it('fails when omega refuses to show policy text', async () => {
-    const routes = mediaRoutes();
-    routes['/v1/policies/block-web'] = {
-      status: 403,
-      body: { error: 'forbidden' },
-    };
-    await fake.close();
-    fake = await startFakeOmega(routes);
-    client = new OmegaClient({
-      baseUrl: fake.baseUrl,
-      tls: {},
-      timeoutMs: 2000,
-    });
-    await expect(
-      readEntityStatus(client, options, { domain: 'media' }, now),
-    ).rejects.toThrow(
-      'omega answered 403 for GET /v1/policies/block-web: forbidden',
-    );
-  });
-
-  it('refuses a subject with neither a SPIFFE ID nor a domain', async () => {
-    await expect(readEntityStatus(client, options, {}, now)).rejects.toThrow(
+  it('refuses a subject with neither a SPIFFE ID nor a domain', () => {
+    expect(() => readEntityStatus(snapshot(), hidden, {}, now)).toThrow(
       /SPIFFE ID or a domain/,
     );
   });

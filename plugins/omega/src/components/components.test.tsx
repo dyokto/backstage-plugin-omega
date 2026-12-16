@@ -82,14 +82,52 @@ describe('OmegaPoliciesContent', () => {
     expect(screen.queryByText(/forbid \(principal/)).not.toBeInTheDocument();
   });
 
-  it('says omega denies everything when no policy names the principal', async () => {
+  it('says omega permits nothing only for a SPIFFE ID with a complete list', async () => {
     const api = {
       getEntityStatus: jest.fn(async () => ({ ...webStatus, policies: [] })),
     };
     render(<OmegaPoliciesContent />, api);
     expect(
-      await screen.findByText(/omega denies every request from it/),
+      await screen.findByText(/omega permits nothing for it/),
     ).toBeInTheDocument();
+  });
+
+  it('makes no claim when the list may be incomplete or no SPIFFE ID is annotated', async () => {
+    const incomplete = {
+      getEntityStatus: jest.fn(async () => ({
+        ...webStatus,
+        policies: [],
+        unclassified: [
+          {
+            source: { id: 'bad.cedar', kind: 'file' as const },
+            error: 'does not parse',
+          },
+        ],
+      })),
+    };
+    render(<OmegaPoliciesContent />, incomplete);
+    expect(
+      await screen.findByText(
+        'No Cedar policy found that names this principal.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/permits nothing/)).not.toBeInTheDocument();
+  });
+
+  it('shows only the principal scope when the backend holds the rest back', async () => {
+    const { action, resource, ...rest } = webStatus.policies[0];
+    const api = {
+      getEntityStatus: jest.fn(async () => ({
+        ...webStatus,
+        policies: [rest],
+      })),
+    };
+    render(<OmegaPoliciesContent />, api);
+    expect(
+      await screen.findByText('principal in Domain::"media"'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(action!)).not.toBeInTheDocument();
+    expect(resource).toBe('resource');
   });
 
   it('shows the policy text when the backend sends it', async () => {
